@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app.db import 连接
-from app.modules import 析钉栈
+from app.modules import TTL偏斜闸, 析钉栈
 
 api = APIRouter()
 
@@ -12,6 +12,13 @@ api = APIRouter()
 class 窗体(BaseModel):
     条数: int = Field(default=3, ge=1, le=8)
     名键: str = "svc.local"
+    现在: float | None = None
+
+
+class 格窗(BaseModel):
+    格号: str
+    格类: str = "正"
+    票号: str | None = None
     现在: float | None = None
 
 
@@ -53,6 +60,37 @@ def 灌一撮问询(body: 窗体):
 @api.post("/api/扫废到期")
 def 扫废到期(body: 窗体):
     return _run(析钉栈.扫废到期, body.现在)
+
+
+@api.post("/api/发偏阈票")
+def 发偏阈票(body: 格窗):
+    return _run(TTL偏斜闸.发偏阈票, body.格号, body.格类)
+
+
+@api.post("/api/偏阈扫一格")
+def 偏阈扫一格(body: 格窗):
+    return _run(TTL偏斜闸.扫一格, body.格号, body.票号, body.现在)
+
+
+@api.get("/api/偏阈样张")
+def 偏阈样张(格号: str | None = None):
+    return _run(TTL偏斜闸.样张, 格号)
+
+
+@api.post("/api/测试钩子/注入半写")
+def 注入半写(body: 格窗):
+    # 测试专用钩子：只准造残，禁止任何形式的假已废
+    return _run(TTL偏斜闸.注入半写, body.格号, body.格类)
+
+
+@api.post("/api/清残")
+def 清残():
+    return _run(TTL偏斜闸.清残)
+
+
+@api.post("/api/重植TTL袋")
+def 重植TTL袋():
+    return _run(TTL偏斜闸.重植TTL袋)
 
 
 @api.post("/api/权威刷新回填")

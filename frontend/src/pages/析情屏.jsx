@@ -5,7 +5,13 @@ export default function 析情屏() {
   const [g, setG] = useState(null);
   const [错, set错] = useState("");
   const 刷 = () => api("/api/情概况").then(setG).catch((e) => set错(e.message));
-  useEffect(() => { 刷(); }, []);
+  useEffect(() => {
+    刷();
+    // 析情屏旁听寿期扫：TTL灯与寿期扫同刷，数据源同为寿期扫末扫行
+    const 旁听 = () => 刷();
+    window.addEventListener("偏阈扫废", 旁听);
+    return () => window.removeEventListener("偏阈扫废", 旁听);
+  }, []);
   const 跑 = async (path) => {
     set错("");
     try {
@@ -31,6 +37,15 @@ export default function 析情屏() {
           <li><b>{g.命中}</b><span>命中账</span></li>
           <li><b>{g.权威开}</b><span>权威开</span></li>
           <li><b>{g.空桩}</b><span>空桩</span></li>
+          <li><b>{g.扫次}</b><span>扫次（寿期扫同源）</span></li>
+          <li><b>{g.偏阈号 || "无"}</b><span>偏阈号</span></li>
+          <li>
+            <b style={{ color: g.TTL灯 ? "var(--青)" : "var(--线)" }}>
+              {g.TTL灯 ? new Date(g.TTL灯 * 1000).toLocaleTimeString() : "未扫"}
+            </b>
+            <span>TTL灯（非像素倒计时）</span>
+          </li>
+          <li><b>{g.残格}</b><span>残格</span></li>
         </ul>
       )}
     </div>

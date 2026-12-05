@@ -5,7 +5,13 @@ export default function 正缓存格() {
   const [rows, setRows] = useState([]);
   const [错, set错] = useState("");
   const 刷 = () => api("/api/列表/正缓存格").then(setRows).catch((e) => set错(e.message));
-  useEffect(() => { 刷(); }, []);
+  useEffect(() => {
+    刷();
+    // 寿期扫主写，正缓存格旁听跟随
+    const 旁听 = () => 刷();
+    window.addEventListener("偏阈扫废", 旁听);
+    return () => window.removeEventListener("偏阈扫废", 旁听);
+  }, []);
   const cols = rows[0] ? Object.keys(rows[0]) : [];
   return (
     <div className="卡">

@@ -9,7 +9,13 @@ export default function 权威源() {
     set源(await api("/api/列表/权威源"));
     set答(await api("/api/列表/权威答"));
   };
-  useEffect(() => { 刷().catch((e) => set错(e.message)); }, []);
+  useEffect(() => {
+    刷().catch((e) => set错(e.message));
+    // 权威源本场景旁听寿期扫
+    const 旁听 = () => 刷().catch((e) => set错(e.message));
+    window.addEventListener("偏阈扫废", 旁听);
+    return () => window.removeEventListener("偏阈扫废", 旁听);
+  }, []);
   const 刷回 = async () => {
     set错("");
     try {

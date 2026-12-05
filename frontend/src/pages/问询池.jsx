@@ -5,7 +5,13 @@ export default function 问询池() {
   const [rows, setRows] = useState([]);
   const [错, set错] = useState("");
   const 刷 = () => api("/api/列表/问询池").then(setRows).catch((e) => set错(e.message));
-  useEffect(() => { 刷(); }, []);
+  useEffect(() => {
+    刷();
+    // 问询池本场景旁听寿期扫
+    const 旁听 = () => 刷();
+    window.addEventListener("偏阈扫废", 旁听);
+    return () => window.removeEventListener("偏阈扫废", 旁听);
+  }, []);
   const cols = rows[0] ? Object.keys(rows[0]) : [];
   return (
     <div className="卡">

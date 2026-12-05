@@ -5,6 +5,8 @@ import hashlib
 import time
 from typing import Any
 
+from app.modules import TTL偏斜闸
+
 
 DDL = """
 CREATE TABLE IF NOT EXISTS 问询池 (
@@ -33,7 +35,8 @@ CREATE TABLE IF NOT EXISTS 寿期扫 (
   扫次 INTEGER PRIMARY KEY AUTOINCREMENT,
   废正 INTEGER NOT NULL,
   废负 INTEGER NOT NULL,
-  扫时 REAL NOT NULL
+  扫时 REAL NOT NULL,
+  偏阈号 TEXT
 );
 CREATE TABLE IF NOT EXISTS 权威源 (
   源号 TEXT PRIMARY KEY,
@@ -66,6 +69,7 @@ CREATE TABLE IF NOT EXISTS 半截脏 (
 
 def 初始化(c) -> None:
     c.executescript(DDL)
+    TTL偏斜闸.初始化(c)
     c.commit()
 
 
@@ -86,6 +90,9 @@ def 清场归零(c) -> dict:
         "命中账",
         "权威答",
         "半截脏",
+        "偏阈证",
+        "偏阈拒",
+        "偏阈票",
     ):
         c.execute(f"DELETE FROM {t}")
     c.execute("DELETE FROM 权威源")
@@ -100,6 +107,8 @@ def 清场归零(c) -> dict:
             )
     c.execute("DELETE FROM 半截脏")
     c.execute("INSERT INTO 半截脏(键,脏) VALUES('回填',0)")
+    # 短TTL=1s、长TTL=3600 分键袋
+    TTL偏斜闸.重植TTL袋(c)
     c.commit()
     return {"ok": True, "权威源": 2}
 
@@ -158,23 +167,8 @@ def 灌一撮问询(c, 条数: int = 3) -> dict:
 
 
 def 扫废到期(c, 现在: float | None = None) -> dict:
-    now = 现在 if 现在 is not None else _now()
-    废正 = 0
-    废负 = 0
-    for row in c.execute("SELECT 格号,入时,TTL秒 FROM 正缓存格 WHERE 态='活'").fetchall():
-        if row["入时"] + row["TTL秒"] <= now:
-            c.execute("UPDATE 正缓存格 SET 态='废' WHERE 格号=?", (row["格号"],))
-            废正 += 1
-    for row in c.execute("SELECT 格号,入时,TTL秒 FROM 负缓存格 WHERE 态='活'").fetchall():
-        if row["入时"] + row["TTL秒"] <= now:
-            c.execute("UPDATE 负缓存格 SET 态='废' WHERE 格号=?", (row["格号"],))
-            废负 += 1
-    c.execute(
-        "INSERT INTO 寿期扫(废正,废负,扫时) VALUES(?,?,?)",
-        (废正, 废负, now),
-    )
-    c.commit()
-    return {"ok": True, "废正": 废正, "废负": 废负}
+    """委托 TTL偏斜闸：只废已过 TTL 的活格，未到期红、残格红、证与扫次同窗。"""
+    return TTL偏斜闸.扫废到期(c, 现在)
 
 
 def 权威刷新回填(c, 名键: str = "svc.local") -> dict:
@@ -212,10 +206,11 @@ def 析核对(c) -> dict:
     命中 = c.execute("SELECT COUNT(*) FROM 命中账").fetchone()[0]
     脏 = c.execute("SELECT 脏 FROM 半截脏 WHERE 键='回填'").fetchone()
     半截脏 = bool(脏 and 脏[0])
+    残格 = TTL偏斜闸.残格数(c)
     开源 = c.execute("SELECT COUNT(*) FROM 权威源 WHERE 态='开'").fetchone()[0]
     环占用对齐 = 正活 >= 0 and 开源 > 0
     水位未越尾 = True
-    核对位 = "通过" if (环占用对齐 and not 半截脏 and 命中 >= 0) else "未齐"
+    核对位 = "通过" if (环占用对齐 and not 半截脏 and 残格 == 0 and 命中 >= 0) else "未齐"
     return {
         "核对位": 核对位,
         "正格活": 正活,
@@ -223,6 +218,7 @@ def 析核对(c) -> dict:
         "权威可答": 权威,
         "命中行": 命中,
         "半截脏": 半截脏,
+        "残格": 残格,
         "环占用对齐": 环占用对齐,
         "水位未越尾": 水位未越尾,
     }
@@ -238,6 +234,9 @@ def 列表(c, 名: str) -> list[dict[str, Any]]:
         "权威答",
         "命中账",
         "空桩",
+        "偏阈证",
+        "偏阈拒",
+        "偏阈票",
     }
     if 名 not in 允许:
         raise ValueError(f"未知表:{名}")
@@ -246,6 +245,10 @@ def 列表(c, 名: str) -> list[dict[str, Any]]:
 
 
 def 情概况(c) -> dict:
+    # TTL灯与扫次同源：都从寿期扫取，禁止像素倒计时冒充
+    末扫 = c.execute(
+        "SELECT 扫次,偏阈号,扫时 FROM 寿期扫 ORDER BY 扫次 DESC LIMIT 1"
+    ).fetchone()
     return {
         "问询": c.execute("SELECT COUNT(*) FROM 问询池").fetchone()[0],
         "正活": c.execute("SELECT COUNT(*) FROM 正缓存格 WHERE 态='活'").fetchone()[0],
@@ -253,4 +256,8 @@ def 情概况(c) -> dict:
         "命中": c.execute("SELECT COUNT(*) FROM 命中账").fetchone()[0],
         "权威开": c.execute("SELECT COUNT(*) FROM 权威源 WHERE 态='开'").fetchone()[0],
         "空桩": c.execute("SELECT COUNT(*) FROM 空桩").fetchone()[0],
+        "扫次": 末扫["扫次"] if 末扫 else 0,
+        "偏阈号": 末扫["偏阈号"] if 末扫 else None,
+        "TTL灯": 末扫["扫时"] if 末扫 else None,
+        "残格": TTL偏斜闸.残格数(c),
     }

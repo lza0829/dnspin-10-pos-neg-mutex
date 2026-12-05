@@ -13,7 +13,7 @@ from app.modules import 析钉栈
     "权威哈希对拍": "空桩待实装",
     "只读格禁升": "空桩待实装",
     "序空洞搁置": "空桩待实装",
-    "忙点扫废拒": "空桩待实装",
+    "忙点扫废拒": "已改挂TTL偏斜闸",
     "邻区禁借容": "空桩待实装",
     "刷新半截收口": "空桩待实装",
     "寿期冻结写": "空桩待实装",
@@ -25,6 +25,7 @@ from app.modules import 析钉栈
     "掩码继承": "空桩待实装",
     "同票核证": "空桩待实装"
 }
+实装模块 = {"TTL偏斜闸": "TTL偏斜扫废闸实装"}
 
 
 def 初始化库() -> None:
@@ -35,6 +36,16 @@ def 初始化库() -> None:
             c.execute(
                 "INSERT OR IGNORE INTO 空桩(名,说明,态) VALUES(?,?,?)",
                 (名, 说明, "空"),
+            )
+        # 旧空桩目录名对齐改挂：忙点扫废拒 -> TTL偏斜闸
+        c.execute(
+            "UPDATE 空桩 SET 说明=?, 态='改挂' WHERE 名='忙点扫废拒'",
+            ("已改挂TTL偏斜闸",),
+        )
+        for 名, 说明 in 实装模块.items():
+            c.execute(
+                "INSERT OR REPLACE INTO 空桩(名,说明,态) VALUES(?,?,?)",
+                (名, 说明, "实装"),
             )
         if c.execute("SELECT COUNT(*) FROM 权威源").fetchone()[0] == 0:
             析钉栈.清场归零(c)
